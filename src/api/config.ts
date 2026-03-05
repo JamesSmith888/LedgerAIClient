@@ -3,10 +3,11 @@ import axios, { AxiosInstance } from 'axios';
 
 // 定义开发、生产环境的API地址
 //const DEV_API_URL = 'http://localhost:3000';
-//const DEV_API_URL = 'http://10.18.221.82:9432';
-const DEV_API_URL = 'http://localhost:9432';
-//const DEV_API_URL = 'http://47.114.96.56:9432';
-const PROD_API_URL = 'http://47.114.96.56:9432';
+//const DEV_API_URL = 'http://10.0.2.2:9432'; // Android 模拟器
+//const DEV_API_URL = 'http://10.18.221.82:9432'; // USB 真机调试，使用宿主机局域网 IP
+const DEV_API_URL = 'http://114.55.0.14:9432'; // 临时使用生产 IP
+//const DEV_API_URL = 'http://114.55.0.14:9432';
+const PROD_API_URL = 'http://114.55.0.14:9432';
 
 // __DEV__ 是 React Native 内置的全局变量，用于区分开发和生产环境
 // Release 构建时 __DEV__ = false, Debug 构建时 __DEV__ = true

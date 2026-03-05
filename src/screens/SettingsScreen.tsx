@@ -9,11 +9,15 @@ import {
     StyleSheet,
     TouchableOpacity,
     ScrollView,
+    ActivityIndicator,
+    Platform,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useNavigation } from '@react-navigation/native';
 import { Colors, Spacing, FontSizes, BorderRadius, Shadows, FontWeights } from '../constants/theme';
 import { Icon, FeatherIcons, AppIcons, IconType } from '../components/common';
+import { useUpdateContext } from '../context/UpdateContext';
+import { getVersionName } from '../services/appUpdateService';
 
 interface SettingItem {
     icon: string;
@@ -34,6 +38,8 @@ interface SettingSection {
 export const SettingsScreen: React.FC = () => {
     const navigation = useNavigation();
     const insets = useSafeAreaInsets();
+    const update = useUpdateContext();
+    const hasPendingUpdate = !!update.pendingUpdate;
 
     // 设置项配置
     const settingSections: SettingSection[] = [
@@ -121,6 +127,20 @@ export const SettingsScreen: React.FC = () => {
         {
             title: '关于',
             items: [
+                ...(Platform.OS === 'android'
+                    ? [
+                          {
+                              icon: AppIcons.downloadOutline,
+                              title: '检查更新',
+                              subtitle: hasPendingUpdate
+                                  ? `发现新版本 v${getVersionName(update.pendingUpdate!)}`
+                                  : undefined,
+                              onPress: () => update.manualCheck(),
+                              showArrow: false,
+                              iconColor: hasPendingUpdate ? Colors.primary : Colors.textSecondary,
+                          } as SettingItem,
+                      ]
+                    : []),
                 // {
                 //     icon: AppIcons.informationCircleOutline,
                 //     title: '关于应用',
@@ -144,12 +164,28 @@ export const SettingsScreen: React.FC = () => {
         }
     };
 
+    const renderUpdateStatusIndicator = () => {
+        const { state } = update;
+
+        if (state.type === 'checking') {
+            return <ActivityIndicator size="small" color={Colors.primary} />;
+        }
+        if (state.type === 'upToDate') {
+            return <Text style={styles.upToDateText}>✅ 已是最新</Text>;
+        }
+        if (hasPendingUpdate) {
+            return <View style={styles.redDot} />;
+        }
+        return null;
+    };
+
     const renderSettingItem = (item: SettingItem, isLast: boolean) => (
         <View key={item.title}>
             <TouchableOpacity
                 style={styles.settingItem}
                 onPress={() => handleItemPress(item)}
                 activeOpacity={0.7}
+                disabled={item.title === '检查更新' && update.state.type === 'checking'}
             >
                 <View style={[styles.iconContainer, { backgroundColor: (item.iconColor || Colors.primary) + '15' }]}>
                     <Icon
@@ -160,11 +196,18 @@ export const SettingsScreen: React.FC = () => {
                     />
                 </View>
                 <View style={styles.textContainer}>
-                    <Text style={styles.itemTitle}>{item.title}</Text>
+                    <Text style={[
+                        styles.itemTitle,
+                        item.title === '检查更新' && hasPendingUpdate && { color: Colors.primary },
+                    ]}>{item.title}</Text>
                     {item.subtitle && (
-                        <Text style={styles.itemSubtitle}>{item.subtitle}</Text>
+                        <Text style={[
+                            styles.itemSubtitle,
+                            item.title === '检查更新' && hasPendingUpdate && { color: Colors.primary },
+                        ]}>{item.subtitle}</Text>
                     )}
                 </View>
+                {item.title === '检查更新' ? renderUpdateStatusIndicator() : null}
                 {item.showArrow && (
                     <Icon
                         name={AppIcons.chevronForward}
@@ -211,7 +254,9 @@ export const SettingsScreen: React.FC = () => {
 
                 {/* 版本信息 */}
                 <View style={styles.versionContainer}>
-                    <Text style={styles.versionText}>LedgerAI v1.0.0</Text>
+                    <Text style={styles.versionText}>
+                        LedgerAI v{update.currentVersion}
+                    </Text>
                 </View>
             </ScrollView>
         </View>
@@ -308,5 +353,15 @@ const styles = StyleSheet.create({
     versionText: {
         fontSize: FontSizes.sm,
         color: Colors.textLight,
+    },
+    upToDateText: {
+        fontSize: FontSizes.xs,
+        color: Colors.textSecondary,
+    },
+    redDot: {
+        width: 8,
+        height: 8,
+        borderRadius: 4,
+        backgroundColor: Colors.error || '#E53935',
     },
 });

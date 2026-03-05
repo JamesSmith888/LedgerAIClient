@@ -8,6 +8,7 @@ import com.facebook.react.ReactNativeApplicationEntryPoint.loadReactNative
 import com.facebook.react.defaults.DefaultReactHost.getDefaultReactHost
 import com.ledgeraiclient.audio.AudioRecorderPackage
 import com.ledgeraiclient.audio.AudioPlayerPackage
+import com.ledgeraiclient.update.AppUpdatePackage
 
 class MainApplication : Application(), ReactApplication {
 
@@ -19,6 +20,7 @@ class MainApplication : Application(), ReactApplication {
           // Packages that cannot be autolinked yet can be added manually here, for example:
           add(AudioRecorderPackage())
           add(AudioPlayerPackage())
+          add(AppUpdatePackage())
         },
     )
   }

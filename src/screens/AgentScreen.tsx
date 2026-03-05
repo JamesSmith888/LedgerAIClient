@@ -53,7 +53,7 @@ import { audioPlayerService } from '../services/audioRecorderService';
 
 // WebSocket 配置
 const DEV_WS_URL = 'ws://localhost:8080/ws';
-const PROD_WS_URL = 'ws://47.114.96.56:8080/ws';
+const PROD_WS_URL = 'ws://114.55.0.14:8080/ws';
 
 export const WS_URL = __DEV__ ? DEV_WS_URL : PROD_WS_URL;
 

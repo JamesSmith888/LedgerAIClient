@@ -15,6 +15,8 @@ import { AuthProvider, useAuth } from './src/context/AuthContext';
 import { AgentProvider } from './src/context/AgentContext';
 import { AgentFloatingButton } from './src/components/agent/AgentFloatingButton';
 import { BottomTabNavigator } from './src/navigation/BottomTabNavigator';
+import { UpdateProvider, useUpdateContext } from './src/context/UpdateContext';
+import { UpdateDialog } from './src/components/common/UpdateDialog';
 import {
   AddTransactionScreen,
   LoginScreen,
@@ -209,29 +211,51 @@ const AppNavigator = () => {
   return isAuthenticated ? <MainNavigator /> : <AuthNavigator />;
 };
 
+/**
+ * 根级别更新对话框。
+ * 使用 UpdateContext 获取状态和操作，确保在任何页面上都可弹出。
+ */
+const RootUpdateDialog = () => {
+  const update = useUpdateContext();
+  return (
+    <UpdateDialog
+      state={update.state}
+      onDownload={update.startDownload}
+      onInstall={update.install}
+      onRetry={update.retry}
+      onDismiss={update.dismiss}
+      onSnooze={update.snooze}
+      onSkipVersion={update.skipVersion}
+    />
+  );
+};
+
 function App() {
   return (
     <SafeAreaProvider>
       <KeyboardProvider>
-        <AuthProvider>
-          <LedgerProvider>
-            <CategoryProvider>
-              <PaymentMethodProvider>
-                <TemplateProvider>
-                  <AgentProvider>
-                    <NavigationContainer>
-                      <StatusBar barStyle="dark-content" backgroundColor="#F2F2F7" />
-                      <AppNavigator />
-                      <AgentFloatingButton />
-                      {/* 网络调试器 - 点击右下角🐛图标查看 */}
-                      {/*<NetworkDebugger />*/}
-                    </NavigationContainer>
-                  </AgentProvider>
-                </TemplateProvider>
-              </PaymentMethodProvider>
-            </CategoryProvider>
-          </LedgerProvider>
-        </AuthProvider>
+        <UpdateProvider>
+          <AuthProvider>
+            <LedgerProvider>
+              <CategoryProvider>
+                <PaymentMethodProvider>
+                  <TemplateProvider>
+                    <AgentProvider>
+                      <NavigationContainer>
+                        <StatusBar barStyle="dark-content" backgroundColor="#F2F2F7" />
+                        <AppNavigator />
+                        <AgentFloatingButton />
+                        {/* 网络调试器 - 点击右下角🐛图标查看 */}
+                        {/*<NetworkDebugger />*/}
+                      </NavigationContainer>
+                    </AgentProvider>
+                  </TemplateProvider>
+                </PaymentMethodProvider>
+              </CategoryProvider>
+            </LedgerProvider>
+          </AuthProvider>
+          <RootUpdateDialog />
+        </UpdateProvider>
         <Toast />
       </KeyboardProvider>
     </SafeAreaProvider>

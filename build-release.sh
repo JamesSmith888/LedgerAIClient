@@ -79,7 +79,7 @@ if [ -f "$APK_PATH" ]; then
     echo ""
     echo "📊 APK 大小: $APK_SIZE"
     echo ""
-    echo "🔗 生产服务器: http://47.114.96.56:9432"
+    echo "🔗 生产服务器: http://114.55.0.14:9432"
     echo ""
     echo "📲 安装方法:"
     echo "   1. 直接发送 APK 给测试用户安装"
