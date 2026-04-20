@@ -7,9 +7,9 @@ import { View, Text, StyleSheet, Pressable } from 'react-native';
 import Ionicons from 'react-native-vector-icons/Ionicons';
 import { Swipeable } from 'react-native-gesture-handler';
 import { Transaction, TransactionSource } from '../../types/transaction';
-import { Category } from '../../types/category';
+import { Category } from '../../types/transaction';
 import { Ledger, LedgerType } from '../../types/ledger';
-import { Colors, Spacing, FontSizes, FontWeights, BorderRadius, Shadows } from '../../theme';
+import { Colors, Spacing, FontSizes, FontWeights, BorderRadius, Shadows } from '../../constants/theme';
 
 interface TransactionListItemProps {
     item: Transaction;

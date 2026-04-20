@@ -37,9 +37,8 @@ import {
 } from '../constants/theme';
 import { TransactionIcons } from '../constants/icons';
 import type { Category, Transaction, AggregatedTransaction } from '../types/transaction';
-import { transactionAPI } from '../api/services';
+import { transactionRepository, budgetRepository } from '../database/repositories';
 import { useCategories } from '../context/CategoryContext';
-import { useAuth } from '../context/AuthContext';
 import { useTemplate } from '../context/TemplateContext';
 import { QuickTransactionPanel } from '../components/QuickTransactionPanel';
 // ========== ✨ 新增导入 ==========
@@ -54,7 +53,7 @@ import { MonthPickerSheet } from '../components/transaction/MonthPickerSheet';
 import { DailyStatisticsCalendar } from '../components/transaction/DailyStatisticsCalendar';
 import { CollapsibleSearchBar } from '../components/transaction/SearchBar';
 import { BudgetProgressCard } from '../components/budget/BudgetProgressCard';
-import { budgetAPI } from '../api/services/budgetAPI';
+
 import { BudgetOverview } from '../types/budget';
 import Swipeable from 'react-native-gesture-handler/Swipeable';
 import { usePaymentMethod } from '../context/PaymentMethodContext';
@@ -161,8 +160,7 @@ export const TransactionListScreen: React.FC<TransactionListScreenProps> = ({ ro
     const insets = useSafeAreaInsets();
 
     const { categories, refreshCategories } = useCategories();
-    const { user } = useAuth();
-    const currentUserId = user?._id ? Number(user._id) : null;
+    const currentUserId: number | null = null; // 离线模式无认证
     const { quickPanelTemplates } = useTemplate();
     const { paymentMethods } = usePaymentMethod();
 
@@ -335,7 +333,7 @@ export const TransactionListScreen: React.FC<TransactionListScreenProps> = ({ ro
     const loadParentTransactionOptions = async () => {
         try {
             // 获取当前账本的所有非子交易（没有parentId的交易）
-            const response = await transactionAPI.query({
+            const response = transactionRepository.query({
                 ledgerId: filterLedger?.id,
                 page: 0,
                 size: 100, // 获取最近100条
@@ -370,7 +368,7 @@ export const TransactionListScreen: React.FC<TransactionListScreenProps> = ({ ro
             
             // 清除路由参数，防止重复触发
             try {
-                navigation.setParams({ action: undefined, appendData: undefined });
+                (navigation as any).setParams({ action: undefined, appendData: undefined });
             } catch (error) {
                 console.log('⚠️ setParams failed:', error);
                 // setParams 可能在某些导航器中不可用，忽略错误
@@ -390,7 +388,7 @@ export const TransactionListScreen: React.FC<TransactionListScreenProps> = ({ ro
 
         setIsAppending(true);
         try {
-            await transactionAPI.appendTransaction(
+            transactionRepository.appendTransaction(
                 appendingTransaction.id,
                 amount,
                 appendingTransaction.description
@@ -399,8 +397,8 @@ export const TransactionListScreen: React.FC<TransactionListScreenProps> = ({ ro
             // 如果父交易已展开，刷新子交易列表
             if (expandedTransactions.has(appendingTransaction.id)) {
                 try {
-                    const aggregated = await transactionAPI.getAggregatedTransaction(appendingTransaction.id);
-                    if (aggregated.children && aggregated.children.length > 0) {
+                    const aggregated = transactionRepository.getAggregatedTransaction(appendingTransaction.id);
+                    if (aggregated?.children && aggregated.children.length > 0) {
                         setExpandedTransactions(prev => {
                             const next = new Map(prev);
                             next.set(appendingTransaction.id, aggregated.children!);
@@ -437,7 +435,7 @@ export const TransactionListScreen: React.FC<TransactionListScreenProps> = ({ ro
         if (!deletingTransaction) return;
         
         try {
-            await transactionAPI.delete(deletingTransaction.id);
+            transactionRepository.delete(deletingTransaction.id);
             toast.success('删除成功');
 
             // 如果是子交易，需要更新展开状态
@@ -491,7 +489,7 @@ export const TransactionListScreen: React.FC<TransactionListScreenProps> = ({ ro
             const endTime = `${year}-${month}-${String(lastDay).padStart(2, '0')}T23:59:59`;
 
             // 调用后端接口获取完整的分类汇总
-            const data = await transactionAPI.getCategorySummary(
+            const data = transactionRepository.getCategorySummary(
                 filterLedger?.id || null,
                 startTime,
                 endTime,
@@ -521,8 +519,8 @@ export const TransactionListScreen: React.FC<TransactionListScreenProps> = ({ ro
             if (expandedIds.length > 0) {
                 expandedIds.forEach(async (id) => {
                     try {
-                        const aggregated = await transactionAPI.getAggregatedTransaction(id);
-                        if (aggregated.children && aggregated.children.length > 0) {
+                        const aggregated = transactionRepository.getAggregatedTransaction(id);
+                        if (aggregated?.children && aggregated.children.length > 0) {
                             setExpandedTransactions(prev => {
                                 const next = new Map(prev);
                                 next.set(id, aggregated.children!);
@@ -612,7 +610,7 @@ export const TransactionListScreen: React.FC<TransactionListScreenProps> = ({ ro
                 }
             }
 
-            const response = await transactionAPI.query({
+            const response = transactionRepository.query({
                 ledgerId: filterLedger?.id || null,
                 type: typeCode,
                 startTime: startTime?.toISOString() || null,
@@ -656,7 +654,7 @@ export const TransactionListScreen: React.FC<TransactionListScreenProps> = ({ ro
             const startTime = new Date(selectedMonth.getFullYear(), selectedMonth.getMonth(), 1);
             const endTime = new Date(selectedMonth.getFullYear(), selectedMonth.getMonth() + 1, 0, 23, 59, 59, 999);
 
-            const stats = await transactionAPI.getDailyStatistics(
+            const stats = transactionRepository.getDailyStatistics(
                 filterLedger?.id || null,
                 startTime.toISOString(),
                 endTime.toISOString()
@@ -675,7 +673,7 @@ export const TransactionListScreen: React.FC<TransactionListScreenProps> = ({ ro
             const startTime = new Date(selectedMonth.getFullYear(), selectedMonth.getMonth(), 1);
             const endTime = new Date(selectedMonth.getFullYear(), selectedMonth.getMonth() + 1, 0, 23, 59, 59, 999);
 
-            const summary = await transactionAPI.getMonthlySummary(
+            const summary = transactionRepository.getMonthlySummary(
                 filterLedger?.id || null,
                 startTime.toISOString(),
                 endTime.toISOString()
@@ -707,7 +705,7 @@ export const TransactionListScreen: React.FC<TransactionListScreenProps> = ({ ro
         try {
             const year = selectedMonth.getFullYear();
             const month = selectedMonth.getMonth() + 1;
-            const budget = await budgetAPI.getBudgetOverview(filterLedger.id, year, month);
+            const budget = budgetRepository.getBudgetOverview(filterLedger.id, year, month);
             setBudgetOverview(budget);
         } catch (error) {
             // 预算未设置或加载失败时，设置为 null
@@ -1069,7 +1067,7 @@ export const TransactionListScreen: React.FC<TransactionListScreenProps> = ({ ro
     ) => {
         try {
             setMovingLedgerId(targetLedger.id);
-            await transactionAPI.moveToLedger(transaction.id, targetLedger.id);
+            transactionRepository.moveToLedger(transaction.id, targetLedger.id);
             toast.success(`已移动到「${targetLedger.name}」`);
             setMoveSheetVisible(false);
             setSelectedTransaction(null);
@@ -1320,7 +1318,7 @@ export const TransactionListScreen: React.FC<TransactionListScreenProps> = ({ ro
                     onPress={() => {
                         if (isInnerParent) {
                             // Inner Parent: Always Edit
-                            navigation.navigate('AddTransaction', { transaction: item });
+                            (navigation as any).navigate('AddTransaction', { transaction: item });
                         } else {
                             // Normal behavior
                             handleItemPress(item);
@@ -1336,7 +1334,7 @@ export const TransactionListScreen: React.FC<TransactionListScreenProps> = ({ ro
                     <Card variant="flat" style={[
                         styles.transactionCard,
                         isVisualChild ? styles.childTransactionCard : undefined
-                    ]}>
+                    ] as any}>
                         <View style={styles.transactionRow}>
                             {/* 左侧：图标和信息 */}
                             <View style={styles.leftSection}>
@@ -1491,9 +1489,9 @@ export const TransactionListScreen: React.FC<TransactionListScreenProps> = ({ ro
             // 如果未展开，请求数据并展开
             try {
                 setLoadingExpanded(prev => new Set(prev).add(item.id));
-                const aggregated = await transactionAPI.getAggregatedTransaction(item.id);
+                const aggregated = transactionRepository.getAggregatedTransaction(item.id);
                 
-                if (aggregated.children && aggregated.children.length > 0) {
+                if (aggregated?.children && aggregated.children.length > 0) {
                     setExpandedTransactions(prev => {
                         const next = new Map(prev);
                         next.set(item.id, aggregated.children!);

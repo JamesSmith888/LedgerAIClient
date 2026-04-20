@@ -3,7 +3,6 @@
  */
 
 export * from './retry';
-export * from './http';
 export * from './contextManager';
 export * from './logger';
 export * from './cancellation';

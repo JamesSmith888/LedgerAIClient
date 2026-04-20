@@ -7,30 +7,18 @@ import {
     ScrollView,
     Image
 } from 'react-native';
-import { showConfirm } from '../utils/toast';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useNavigation } from '@react-navigation/native';
 import { Colors, Spacing, FontSizes, BorderRadius, Shadows, FontWeights } from '../constants/theme';
 import { useAuth } from '../context/AuthContext';
 import { useLedger } from '../context/LedgerContext';
 import { Icon, FeatherIcons, AppIcons } from '../components/common';
-import { API_BASE_URL } from '../api/config';
 
 export const ProfileScreen: React.FC = () => {
     const navigation = useNavigation();
-    const { user, logout } = useAuth();
+    const { user } = useAuth();
     const { ledgers, currentLedger, defaultLedgerId } = useLedger();
     const defaultLedger = defaultLedgerId ? ledgers.find(l => l.id === defaultLedgerId) : null;
-
-    const handleLogout = () => {
-        showConfirm(
-            "确认退出",
-            "您确定要退出登录吗？",
-            async () => {
-                await logout();
-            }
-        );
-    }
 
     // 获取显示的用户名：优先显示昵称，然后是用户名
     const displayName = (user?.nickname) || (user?.username) || (user?.name) || '用户';
@@ -38,11 +26,7 @@ export const ProfileScreen: React.FC = () => {
     // 处理头像URL
     const getAvatarSource = () => {
         if (user?.avatarUrl) {
-            if (user.avatarUrl.startsWith('http')) {
-                return { uri: user.avatarUrl };
-            } else {
-                return { uri: `${API_BASE_URL}${user.avatarUrl}` };
-            }
+            return { uri: user.avatarUrl };
         }
         return null;
     };
@@ -160,11 +144,6 @@ export const ProfileScreen: React.FC = () => {
 
                 <View style={styles.divider} />
             </View>
-
-            {/* 退出登录按钮 */}
-            <TouchableOpacity style={styles.logoutButton} onPress={handleLogout}>
-                <Text style={styles.logoutText}>退出登录</Text>
-            </TouchableOpacity>
 
         </ScrollView>
 

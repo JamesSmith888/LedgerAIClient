@@ -26,7 +26,6 @@ import {
   Shadows,
   Spacing,
 } from '../constants/theme';
-import { useAuth } from '../context/AuthContext';
 import { toast } from '../utils/toast';
 import { showConfirm } from '../utils/toast';
 import type { Category, Transaction, TransactionType } from '../types/transaction';
@@ -37,7 +36,7 @@ import { NumberKeypad } from '../components/transaction/NumberKeypad';
 import { LedgerSelector } from '../components/ledger/LedgerSelector';
 import { useCategories } from '../context/CategoryContext';
 import { useLedger } from '../context/LedgerContext';
-import { transactionAPI, categoryAPI } from '../api/services';
+import { transactionRepository, categoryRepository } from '../database/repositories';
 import { CategoryPicker } from '../components/transaction/CategoryPicker';
 import { DatePicker } from '../components/transaction/DatePicker';
 import { PaymentMethodPicker } from '../components/transaction/PaymentMethodPicker';
@@ -48,9 +47,8 @@ import { CategoryIcon } from '../components/common/CategoryIcon';
 import { PaymentIcon } from '../components/payment/PaymentIcon';
 import { CollapsibleSection } from '../components/common/CollapsibleSection';
 import { ImageAttachmentPicker, AttachmentGallery } from '../components/attachment';
-import { attachmentAPI } from '../api/services';
 import { localAttachmentService } from '../services/localAttachmentService';
-import type { StorageType, UnifiedAttachment, LocalAttachment } from '../types/attachment';
+import type { UnifiedAttachment, LocalAttachment } from '../types/attachment';
 
 interface AddTransactionScreenProps {
   route?: {
@@ -81,7 +79,6 @@ export const AddTransactionScreen: React.FC<AddTransactionScreenProps> = ({ rout
   }, [navigation]);
 
   // ========== 上下文和状态 ==========
-  const { user } = useAuth(); // ✨ 获取用户信息
   const { expenseCategories, incomeCategories, isLoading: categoriesLoading } = useCategories();
   const { ledgers, currentLedger, setCurrentLedger } = useLedger();
   const { paymentMethods, defaultPaymentMethod } = usePaymentMethod();
@@ -134,7 +131,6 @@ export const AddTransactionScreen: React.FC<AddTransactionScreenProps> = ({ rout
   // 附件状态
   const [attachments, setAttachments] = useState<Array<{uri: string; fileName?: string; type?: string; fileSize?: number; isExisting?: boolean}>>([]);
   const [isUploadingAttachments, setIsUploadingAttachments] = useState(false);
-  const [storageType, setStorageType] = useState<StorageType>('local'); // 默认本地存储
   const [initialAttachmentCount, setInitialAttachmentCount] = useState(0); // 记录初始附件数量
   const [loadedAttachments, setLoadedAttachments] = useState<UnifiedAttachment[]>([]); // 编辑模式下加载的附件（用于展示）
   const [showGallery, setShowGallery] = useState(false); // 全屏图库状态
@@ -149,19 +145,12 @@ export const AddTransactionScreen: React.FC<AddTransactionScreenProps> = ({ rout
   // ========== 初始化和副作用 ==========
   // 加载常用分类
   useEffect(() => {
-    const loadFrequentCategories = async () => {
-      try {
-        const [expenseFrequent, incomeFrequent] = await Promise.all([
-          categoryAPI.getFrequentCategories('EXPENSE'),
-          categoryAPI.getFrequentCategories('INCOME'),
-        ]);
-        setFrequentExpenseCategories(expenseFrequent);
-        setFrequentIncomeCategories(incomeFrequent);
-      } catch (error) {
-        console.error('加载常用分类失败:', error);
-      }
-    };
-    loadFrequentCategories();
+    try {
+      setFrequentExpenseCategories(categoryRepository.getByType('EXPENSE'));
+      setFrequentIncomeCategories(categoryRepository.getByType('INCOME'));
+    } catch (error) {
+      console.error('加载常用分类失败:', error);
+    }
   }, []);
   // 切换收支类型时，重置分类和金额
   useEffect(() => {
@@ -173,7 +162,7 @@ export const AddTransactionScreen: React.FC<AddTransactionScreenProps> = ({ rout
     const loadAttachments = async () => {
       if (isEditMode && editingTransaction) {
         try {
-          // 先尝试加载本地附件
+          // 加载本地附件
           const localAttachments = await localAttachmentService.getAttachments(editingTransaction.id);
           if (localAttachments.length > 0) {
             // 将本地附件转换为 ImageAttachment 格式用于显示，标记为已存在
@@ -186,7 +175,6 @@ export const AddTransactionScreen: React.FC<AddTransactionScreenProps> = ({ rout
             }));
             setAttachments(imageAttachments);
             setInitialAttachmentCount(localAttachments.length);
-            setStorageType('local');
             // 转换为 UnifiedAttachment 用于 AttachmentGallery
             const unifiedAttachments: UnifiedAttachment[] = localAttachments.map(att => ({
               ...att,
@@ -194,32 +182,6 @@ export const AddTransactionScreen: React.FC<AddTransactionScreenProps> = ({ rout
             }));
             setLoadedAttachments(unifiedAttachments);
             console.log(`加载了 ${localAttachments.length} 个本地附件`);
-            return;
-          }
-
-          // 如果没有本地附件，尝试加载云端附件
-          if (editingTransaction.attachmentCount && editingTransaction.attachmentCount > 0) {
-            try {
-              const cloudAttachments = await attachmentAPI.list(editingTransaction.id);
-              if (cloudAttachments.length > 0) {
-                // 云端附件只显示元数据，不实际下载，标记为已存在
-                const imageAttachments = cloudAttachments.map(att => ({
-                  uri: attachmentAPI.getThumbnailUrl(att.id), // 使用缩略图URL
-                  fileName: att.fileName,
-                  type: att.fileType,
-                  fileSize: att.fileSize,
-                  isExisting: true, // 标记为已存在的附件
-                }));
-                setAttachments(imageAttachments);
-                setInitialAttachmentCount(cloudAttachments.length);
-                setStorageType('cloud');
-                // API 返回的已经是完整的 Attachment 对象，直接使用
-                setLoadedAttachments(cloudAttachments);
-                console.log(`加载了 ${cloudAttachments.length} 个云端附件`);
-              }
-            } catch (cloudError) {
-              console.warn('加载云端附件失败:', cloudError);
-            }
           }
         } catch (error) {
           console.error('加载附件失败:', error);
@@ -460,46 +422,28 @@ export const AddTransactionScreen: React.FC<AddTransactionScreenProps> = ({ rout
     return transactionDate;
   };
 
-  // 保存附件（云端或本地）
+  // 保存附件（本地存储）
   const saveAttachments = async (transactionId: number, attachmentsToSave: typeof attachments) => {
     if (attachmentsToSave.length === 0) return;
 
     setIsUploadingAttachments(true);
     
     try {
-      if (storageType === 'cloud') {
-        // 云端存储：上传到服务器
-        for (const attachment of attachmentsToSave) {
-          // 跳过已存在的附件
-          if (attachment.isExisting) continue;
-          
-          const formData = new FormData();
-          formData.append('file', {
-            uri: attachment.uri,
-            type: attachment.type || 'image/jpeg',
-            name: attachment.fileName || 'image.jpg',
-          } as any);
-
-          await attachmentAPI.upload(transactionId, formData);
-        }
-      } else {
-        // 本地存储：保存到设备文件系统
-        for (const attachment of attachmentsToSave) {
-          // 跳过已存在的附件
-          if (attachment.isExisting) continue;
-          
-          await localAttachmentService.saveAttachment(
-            transactionId,
-            attachment.uri,
-            attachment.fileName || 'image.jpg',
-            attachment.type || 'image/jpeg',
-            attachment.fileSize || 0
-          );
-        }
+      for (const attachment of attachmentsToSave) {
+        // 跳过已存在的附件
+        if (attachment.isExisting) continue;
+        
+        await localAttachmentService.saveAttachment(
+          transactionId,
+          attachment.uri,
+          attachment.fileName || 'image.jpg',
+          attachment.type || 'image/jpeg',
+          attachment.fileSize || 0
+        );
       }
     } catch (error) {
       console.error('保存附件失败:', error);
-      toast.error(`部分附件${storageType === 'cloud' ? '上传' : '保存'}失败`);
+      toast.error('部分附件保存失败');
     } finally {
       setIsUploadingAttachments(false);
     }
@@ -537,14 +481,12 @@ export const AddTransactionScreen: React.FC<AddTransactionScreenProps> = ({ rout
 
       if (isEditMode && editingTransaction) {
         // 编辑模式：更新交易
-        await transactionAPI.update(editingTransaction.id, transactionData);
+        transactionRepository.update(editingTransaction.id, transactionData);
         transactionId = editingTransaction.id;
-        //toast.success('更新成功！');
       } else {
         // 新增模式：创建交易
-        const result = await transactionAPI.create(transactionData as any);
+        const result = transactionRepository.create(transactionData as any);
         transactionId = result.id;
-        //toast.success('记账成功！');
       }
 
       // 保存附件
@@ -576,7 +518,7 @@ export const AddTransactionScreen: React.FC<AddTransactionScreenProps> = ({ rout
 
     try {
       setIsLoading(true);
-      await transactionAPI.delete(editingTransaction.id);
+      transactionRepository.delete(editingTransaction.id);
       toast.success('删除成功');
       setTimeout(() => navigation.goBack(), 300);
     } catch (error) {
@@ -874,10 +816,10 @@ export const AddTransactionScreen: React.FC<AddTransactionScreenProps> = ({ rout
             <ImageAttachmentPicker
               images={attachments}
               onImagesChange={setAttachments}
+              storageType="local"
+              onStorageTypeChange={() => {}}
               maxImages={9}
               maxSizeInMB={5}
-              storageType={storageType}
-              onStorageTypeChange={setStorageType}
               onImagePress={(index) => {
                 // 点击图片打开全屏图库
                 setGalleryInitialIndex(index);
@@ -1068,14 +1010,11 @@ export const AddTransactionScreen: React.FC<AddTransactionScreenProps> = ({ rout
               const attachment = loadedAttachments.find(att => att.id === attachmentId);
               if (!attachment) return;
 
-              if (attachment.storageType === 'local') {
-                await localAttachmentService.deleteAttachment(
-                  editingTransaction!.id,
-                  attachmentId as string
-                );
-              } else {
-                await attachmentAPI.delete(attachmentId as number);
-              }
+              // 只支持本地附件删除
+              await localAttachmentService.deleteAttachment(
+                editingTransaction!.id,
+                attachmentId as string
+              );
               
               // 重新加载附件列表
               const localAtts = await localAttachmentService.getAttachments(editingTransaction!.id);
@@ -1085,7 +1024,7 @@ export const AddTransactionScreen: React.FC<AddTransactionScreenProps> = ({ rout
                   fileName: att.fileName,
                   type: att.fileType,
                   fileSize: att.fileSize,
-                  isExisting: true, // 标记为已存在
+                  isExisting: true,
                 }));
                 setAttachments(imageAtts);
                 setInitialAttachmentCount(localAtts.length);
@@ -1095,25 +1034,11 @@ export const AddTransactionScreen: React.FC<AddTransactionScreenProps> = ({ rout
                 }));
                 setLoadedAttachments(unified);
               } else {
-                const cloudAtts = await attachmentAPI.list(editingTransaction!.id);
-                if (cloudAtts.length > 0) {
-                  const imageAtts = cloudAtts.map(att => ({
-                    uri: attachmentAPI.getThumbnailUrl(att.id),
-                    fileName: att.fileName,
-                    type: att.fileType,
-                    fileSize: att.fileSize,
-                    isExisting: true, // 标记为已存在
-                  }));
-                  setAttachments(imageAtts);
-                  setInitialAttachmentCount(cloudAtts.length);
-                  setLoadedAttachments(cloudAtts);
-                } else {
-                  // 所有附件都删除了
-                  setAttachments([]);
-                  setInitialAttachmentCount(0);
-                  setLoadedAttachments([]);
-                  setShowGallery(false);
-                }
+                // 所有附件都删除了
+                setAttachments([]);
+                setInitialAttachmentCount(0);
+                setLoadedAttachments([]);
+                setShowGallery(false);
               }
             } catch (error) {
               console.error('删除附件失败:', error);

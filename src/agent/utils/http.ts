@@ -34,7 +34,7 @@ export async function fetchWithTimeout(
   try {
     const response = await fetch(url, {
       ...fetchOptions,
-      signal: controller.signal,
+      signal: controller.signal as any,
     });
     return response;
   } catch (error) {
@@ -112,7 +112,7 @@ export async function safeFetchJson<T = any>(
     throw new Error(`HTTP ${response.status}: ${errorText}`);
   }
   
-  return response.json();
+  return response.json() as Promise<T>;
 }
 
 /**
@@ -120,7 +120,7 @@ export async function safeFetchJson<T = any>(
  */
 export async function apiGet<T = any>(
   url: string,
-  headers?: HeadersInit,
+  headers?: Record<string, string>,
   options?: Omit<FetchOptions, 'method' | 'body'>
 ): Promise<T> {
   return safeFetchJson<T>(url, {
@@ -136,7 +136,7 @@ export async function apiGet<T = any>(
 export async function apiPost<T = any>(
   url: string,
   body: any,
-  headers?: HeadersInit,
+  headers?: Record<string, string>,
   options?: Omit<FetchOptions, 'method' | 'body'>
 ): Promise<T> {
   return safeFetchJson<T>(url, {

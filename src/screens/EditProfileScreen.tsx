@@ -18,8 +18,7 @@ import { launchImageLibrary, ImagePickerResponse } from 'react-native-image-pick
 import { toast } from '../utils/toast';
 import { Colors, Spacing, FontSizes, FontWeights, BorderRadius } from '../constants/theme';
 import { useAuth } from '../context/AuthContext';
-import { userAPI } from '../api/services/userAPI';
-import { API_BASE_URL } from '../api/config';
+import AsyncStorage from '@react-native-async-storage/async-storage';
 
 export const EditProfileScreen: React.FC = () => {
   const navigation = useNavigation();
@@ -40,15 +39,12 @@ export const EditProfileScreen: React.FC = () => {
   const loadUserProfile = async () => {
     try {
       setIsLoading(true);
-      const profile = await userAPI.getProfile();
-      setNickname(profile.nickname || '');
+      // 从本地 AsyncStorage 加载用户信息
+      const stored = await AsyncStorage.getItem('local_user_profile');
+      const profile = stored ? JSON.parse(stored) : {};
+      setNickname(profile.nickname || user?.nickname || '');
       setEmail(profile.email || '');
-      // 如果是相对路径，拼接完整路径
-      let url = profile.avatarUrl || '';
-      if (url && !url.startsWith('http')) {
-        url = `${API_BASE_URL}${url}`;
-      }
-      setAvatarUrl(url);
+      setAvatarUrl(profile.avatarUrl || '');
     } catch (error) {
       console.error('加载用户信息失败:', error);
       toast.error('加载用户信息失败');
@@ -132,21 +128,12 @@ export const EditProfileScreen: React.FC = () => {
   const uploadAvatar = async (asset: any) => {
     try {
       setIsUploading(true);
-      const formData = new FormData();
-      formData.append('file', {
-        uri: asset.uri,
-        type: asset.type,
-        name: asset.fileName || 'avatar.jpg',
-      } as any);
-
-      const url = await userAPI.uploadAvatar(formData);
-      // 如果返回的是相对路径，拼接完整路径
-      const fullUrl = url.startsWith('http') ? url : `${API_BASE_URL}${url}`;
-      setAvatarUrl(fullUrl);
-      toast.success('头像上传成功');
+      // 离线模式：直接使用本地图片 URI
+      setAvatarUrl(asset.uri);
+      toast.success('头像已更新');
     } catch (error) {
-      console.error('头像上传失败:', error);
-      toast.error('头像上传失败');
+      console.error('头像更新失败:', error);
+      toast.error('头像更新失败');
     } finally {
       setIsUploading(false);
     }
@@ -156,18 +143,20 @@ export const EditProfileScreen: React.FC = () => {
     try {
       setIsSaving(true);
       
-      const updatedProfile = await userAPI.updateProfile({
+      const profileData = {
         nickname: nickname.trim() || undefined,
         email: email.trim() || undefined,
         avatarUrl: avatarUrl.trim() || undefined,
-      });
+      };
+
+      // 保存到本地 AsyncStorage
+      const stored = await AsyncStorage.getItem('local_user_profile');
+      const existing = stored ? JSON.parse(stored) : {};
+      const merged = { ...existing, ...profileData };
+      await AsyncStorage.setItem('local_user_profile', JSON.stringify(merged));
       
       // 更新 AuthContext 中的用户信息
-      await updateUser({
-        nickname: updatedProfile.nickname,
-        email: updatedProfile.email,
-        avatarUrl: updatedProfile.avatarUrl,
-      });
+      await updateUser(profileData);
       
       toast.success('保存成功');
       navigation.goBack();

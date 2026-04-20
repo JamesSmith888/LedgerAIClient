@@ -12,7 +12,6 @@
  * - AI 补全作为兜底，处理新场景
  */
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { completionAPI, CompletionPhrase, CompletionResult } from '../api/services/completionAPI';
 import { apiKeyStorage } from './apiKeyStorage';
 import { createChatModel } from '../agent/modelFactory';
 import { HumanMessage, SystemMessage } from '@langchain/core/messages';
@@ -23,6 +22,18 @@ const STORAGE_KEYS = {
   LAST_SYNC: '@completion_last_sync',
   SETTINGS: '@completion_settings',
 };
+
+/**
+ * 补全短语（本地定义）
+ */
+export interface CompletionPhrase {
+  id?: number;
+  phrase: string;
+  frequency: number;
+  lastUsedAt: number;
+  sourceType: 'USER_INPUT' | 'SUGGESTION_ACCEPTED' | 'PRESET';
+  category?: string;
+}
 
 // 预设的高频短语（系统默认）
 const PRESET_PHRASES: string[] = [
@@ -214,10 +225,7 @@ class CompletionService {
         });
       }
 
-      // 4. 后台同步后端数据（不阻塞初始化）
-      this.syncFromRemote().catch(err => {
-        console.warn('⚠️ [CompletionService] Remote sync failed:', err.message);
-      });
+      // 4. No remote sync in offline mode
 
       this.initialized = true;
       console.log('✅ [CompletionService] Initialized with', this.phrases.size, 'phrases');
@@ -291,33 +299,10 @@ class CompletionService {
   }
 
   /**
-   * 从后端同步数据
+   * 从后端同步数据（离线模式不可用）
    */
   async syncFromRemote(): Promise<void> {
-    try {
-      let phrases: CompletionPhrase[];
-
-      if (this.lastSyncTime === 0) {
-        // 首次同步，获取 top N
-        console.log('📡 [CompletionService] Full sync from remote...');
-        phrases = await completionAPI.getTopPhrases(this.settings.maxLocalCache);
-      } else {
-        // 增量同步
-        console.log('📡 [CompletionService] Incremental sync since', new Date(this.lastSyncTime));
-        phrases = await completionAPI.syncPhrases(this.lastSyncTime);
-      }
-
-      if (phrases.length > 0) {
-        phrases.forEach(p => this.addToTrie(p));
-        console.log('📡 [CompletionService] Synced', phrases.length, 'phrases');
-      }
-
-      this.lastSyncTime = Date.now();
-      await this.saveLocalCache();
-    } catch (error) {
-      console.warn('⚠️ [CompletionService] Sync from remote failed:', error);
-      throw error;
-    }
+    console.log('⚠️ [CompletionService] syncFromRemote not available in offline mode');
   }
 
   /**
@@ -689,11 +674,6 @@ ${conversationContextStr}
 
     // 保存到本地
     await this.saveLocalCache();
-
-    // 同步到后端（不阻塞）
-    completionAPI.addPhrase(text, 'USER_INPUT').catch(err => {
-      console.warn('⚠️ [CompletionService] Record to remote failed:', err.message);
-    });
   }
 
   /**
@@ -711,11 +691,6 @@ ${conversationContextStr}
 
     this.addToTrie(phrase);
     await this.saveLocalCache();
-
-    // 同步到后端
-    completionAPI.addPhrase(text, 'SUGGESTION_ACCEPTED').catch(err => {
-      console.warn('⚠️ [CompletionService] Record to remote failed:', err.message);
-    });
   }
 
   /**

@@ -2,9 +2,8 @@
  * 账本详情页面
  * 展示账本信息、成员列表（共享账本）、统计数据等
  */
-import React, { useCallback, useState, useEffect } from 'react';
+import React, { useCallback, useState } from 'react';
 import {
-  Alert,
   ScrollView,
   StyleSheet,
   Text,
@@ -25,12 +24,9 @@ import {
   Spacing,
 } from '../constants/theme';
 import { useLedger } from '../context/LedgerContext';
-import { useAuth } from '../context/AuthContext';
-import type { Ledger, LedgerMember } from '../types/ledger';
-import { LedgerType, getRoleName, getRoleColor } from '../types/ledger';
-import { ledgerAPI } from '../api/services/ledgerAPI';
-import { ledgerMemberAPI } from '../api/services/ledgerMemberAPI';
-import { budgetAPI } from '../api/services/budgetAPI';
+import type { Ledger } from '../types/ledger';
+import { LedgerType } from '../types/ledger';
+import { ledgerRepository, budgetRepository } from '../database/repositories';
 import { BudgetOverview } from '../types/budget';
 import { BudgetProgressCard } from '../components/budget/BudgetProgressCard';
 
@@ -39,37 +35,30 @@ export const LedgerDetailScreen: React.FC = () => {
   const route = useRoute();
   const params = route.params as { ledgerId: number } | undefined;
   const { refreshLedgers, deleteLedger } = useLedger();
-  const { user } = useAuth();
 
   const [ledger, setLedger] = useState<Ledger | null>(null);
-  const [members, setMembers] = useState<LedgerMember[]>([]);
   const [budgetOverview, setBudgetOverview] = useState<BudgetOverview | null>(null);
   const [isLoading, setIsLoading] = useState(false);
   const [isRefreshing, setIsRefreshing] = useState(false);
 
   const ledgerId = params?.ledgerId;
-  const isShared = ledger?.type === LedgerType.SHARED;
-  const currentUserId = user?._id ? Number(user._id) : 0;
 
   // 加载账本详情
-  const loadLedgerDetail = async () => {
+  const loadLedgerDetail = () => {
     if (!ledgerId) return;
 
     try {
       setIsLoading(true);
-      const [data, budgetData] = await Promise.all([
-        ledgerAPI.getById(ledgerId),
-        budgetAPI.getBudgetOverview(ledgerId).catch(() => null) // 允许失败，可能是没有设置预算
-      ]);
-      
-      setLedger(data);
-      setBudgetOverview(budgetData);
-
-      // 如果是共享账本，加载成员列表
-      if (data.type === LedgerType.SHARED) {
-        const memberData = await ledgerMemberAPI.getMembers(ledgerId);
-        setMembers(memberData);
+      const data = ledgerRepository.getById(ledgerId);
+      if (!data) {
+        toast.error('账本不存在');
+        navigation.goBack();
+        return;
       }
+      setLedger(data);
+
+      const budgetData = budgetRepository.getBudgetOverview(ledgerId);
+      setBudgetOverview(budgetData);
     } catch (error) {
       console.error('加载账本详情失败:', error);
       toast.error('加载账本详情失败');
@@ -87,9 +76,9 @@ export const LedgerDetailScreen: React.FC = () => {
   );
 
   // 下拉刷新
-  const onRefresh = async () => {
+  const onRefresh = () => {
     setIsRefreshing(true);
-    await loadLedgerDetail();
+    loadLedgerDetail();
     setIsRefreshing(false);
   };
 
@@ -107,80 +96,7 @@ export const LedgerDetailScreen: React.FC = () => {
     );
   };
 
-  // 处理移除成员
-  const handleRemoveMember = (member: LedgerMember) => {
-    if (!ledger) return;
 
-    showConfirm(
-      '移除成员',
-      `确定要移除成员「${member.userName || `用户${member.userId}`}」吗？`,
-      async () => {
-        try {
-          await ledgerMemberAPI.removeMember(ledger.id, member.userId);
-          await loadLedgerDetail();
-          toast.success('成员已移除');
-        } catch (error) {
-          console.error('移除成员失败:', error);
-          toast.error('移除成员失败');
-        }
-      }
-    );
-  };
-
-  // 渲染成员列表
-  const renderMemberItem = (member: LedgerMember) => {
-    const roleName = getRoleName(member.role);
-    const roleColor = getRoleColor(member.role);
-    const isCurrentUser = member.userId === currentUserId;
-    
-    // 显示用户名或账号，优先显示昵称，其次显示用户名，最后显示用户ID
-    const displayName = member.nickname || member.username || member.userName || `用户${member.userId}`;
-
-    return (
-      <TouchableOpacity
-        key={member.id}
-        style={styles.memberItem}
-        onPress={() => {
-          Alert.alert(
-            displayName,
-            `角色：${roleName}`,
-            [
-              {
-                text: '移除成员',
-                onPress: () => handleRemoveMember(member),
-                style: 'destructive',
-              },
-              { text: '取消', style: 'cancel' },
-            ]
-          );
-        }}
-      >
-        <View style={styles.memberAvatar}>
-          <Text style={styles.memberAvatarText}>
-            {displayName[0].toUpperCase()}
-          </Text>
-        </View>
-        <View style={styles.memberInfo}>
-          <View style={styles.memberNameRow}>
-            <Text style={styles.memberName}>{displayName}</Text>
-            {isCurrentUser && (
-              <View style={styles.currentUserBadge}>
-                <Text style={styles.currentUserText}>我</Text>
-              </View>
-            )}
-          </View>
-          <Text style={styles.memberJoinDate}>
-            加入于 {new Date(member.joinedAt).toLocaleDateString()}
-          </Text>
-        </View>
-        <View style={[styles.roleBadge, { backgroundColor: roleColor + '20' }]}>
-          <Text style={[styles.roleBadgeText, { color: roleColor }]}>
-            {roleName}
-          </Text>
-        </View>
-      </TouchableOpacity>
-    );
-  };
 
   if (!ledger) {
     return (
@@ -227,7 +143,7 @@ export const LedgerDetailScreen: React.FC = () => {
               budget={budgetOverview} 
               onPress={() => {
                 if (ledgerId) {
-                  navigation.navigate('BudgetSetting', { ledgerId } as any);
+                  (navigation as any).navigate('BudgetSetting', { ledgerId });
                 }
               }} 
             />
@@ -236,7 +152,7 @@ export const LedgerDetailScreen: React.FC = () => {
               style={styles.budgetPlaceholder}
               onPress={() => {
                 if (ledgerId) {
-                  navigation.navigate('BudgetSetting', { ledgerId } as any);
+                  (navigation as any).navigate('BudgetSetting', { ledgerId });
                 }
               }}
             >
@@ -285,59 +201,9 @@ export const LedgerDetailScreen: React.FC = () => {
             </View>
           </Card>
 
-          {/* 共享账本成员列表 */}
-          {isShared && (
-            <Card style={styles.membersCard}>
-              <View style={styles.sectionHeader}>
-                <Text style={styles.sectionTitle}>
-                  成员列表 ({members.length}
-                  {ledger.maxMembers ? `/${ledger.maxMembers}` : ''})
-                </Text>
-                <TouchableOpacity
-                  onPress={() => {
-                    if (ledger && ledgerId) {
-                      (navigation as any).navigate('InviteMember', {
-                        ledgerId,
-                        ledgerName: ledger.name
-                      });
-                    }
-                  }}
-                >
-                  <Text style={styles.inviteButton}>+ 邀请</Text>
-                </TouchableOpacity>
-              </View>
-
-              {members.length > 0 ? (
-                <View style={styles.membersList}>
-                  {members.map(member => renderMemberItem(member))}
-                </View>
-              ) : (
-                <Text style={styles.emptyText}>暂无成员</Text>
-              )}
-            </Card>
-          )}
-
           {/* 设置区域 */}
           <Card style={styles.settingsCard}>
             <Text style={styles.sectionTitle}>设置</Text>
-
-            {isShared && (
-              <>
-                <View style={styles.settingItem}>
-                  <Text style={styles.settingLabel}>最大成员数</Text>
-                  <Text style={styles.settingValue}>
-                    {ledger.maxMembers || '不限制'}
-                  </Text>
-                </View>
-
-                <View style={styles.settingItem}>
-                  <Text style={styles.settingLabel}>公开设置</Text>
-                  <Text style={styles.settingValue}>
-                    {ledger.isPublic ? '公开' : '私有'}
-                  </Text>
-                </View>
-              </>
-            )}
           </Card>
 
           {/* 危险操作 */}

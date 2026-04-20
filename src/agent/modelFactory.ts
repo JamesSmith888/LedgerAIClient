@@ -298,13 +298,13 @@ async function fetchThirdPartyModels(apiKey: string, baseURL: string): Promise<F
             throw new Error(`HTTP ${response.status}: ${response.statusText}`);
         }
 
-        const data = await response.json();
+        const data = await response.json() as any;
 
         if (!data.data || !Array.isArray(data.data)) {
             throw new Error('Invalid response format');
         }
 
-        const models: ModelInfo[] = data.data.map((model: any) => ({
+        const models: ModelInfo[] = (data as any).data.map((model: any) => ({
             id: model.id,
             name: model.id,
             description: model.description || undefined,

@@ -27,7 +27,7 @@ import { Colors, Spacing, FontSizes, BorderRadius, Shadows, FontWeights } from '
 import { TransactionIcons } from '../constants/icons';
 import { useCategories } from '../context/CategoryContext';
 import { toast, showConfirm } from '../utils/toast';
-import { categoryAPI } from '../api/services';
+import { categoryRepository } from '../database/repositories';
 import { Icon } from '../components/common';
 import { CategoryIcon } from '../components/common/CategoryIcon';
 import type { Category } from '../types/transaction';
@@ -223,22 +223,20 @@ export const CategoryManagementScreen: React.FC = () => {
       setIsLoading(true);
       if (editingCategory) {
         // 更新（仅自定义分类可更新）
-        await categoryAPI.update(editingCategory.id, {
+        categoryRepository.update(editingCategory.id, {
           name: editName.trim(),
           icon: editIcon,
           color: editColor,
           type: editType,
-          description: editDescription.trim() || undefined,
         });
         toast.success('更新成功');
       } else {
         // 新增
-        await categoryAPI.create({
+        categoryRepository.create({
           name: editName.trim(),
           icon: editIcon,
           color: editColor,
           type: editType,
-          description: editDescription.trim() || undefined,
         });
         toast.success('添加成功');
       }
@@ -267,7 +265,7 @@ export const CategoryManagementScreen: React.FC = () => {
       async () => {
         try {
           setIsLoading(true);
-          await categoryAPI.delete(category.id);
+          categoryRepository.delete(category.id);
           toast.success('删除成功');
           await refreshCategories();
         } catch (error: any) {
@@ -286,10 +284,10 @@ export const CategoryManagementScreen: React.FC = () => {
     try {
       setIsLoading(true);
       if (category.isFrequent) {
-        await categoryAPI.unmarkAsFrequent(category.id);
+        categoryRepository.unmarkAsFrequent(category.id);
         toast.success('已取消常用标记');
       } else {
-        await categoryAPI.markAsFrequent(category.id);
+        categoryRepository.markAsFrequent(category.id);
         toast.success('已标记为常用');
       }
       await refreshCategories();

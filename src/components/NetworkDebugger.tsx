@@ -1,6 +1,5 @@
 import React, { useState, useEffect } from 'react';
 import { View, Text, StyleSheet, TouchableOpacity, ScrollView } from 'react-native';
-import { API_BASE_URL } from '../api/config';
 
 interface NetworkDebuggerProps {
     visible?: boolean;
@@ -72,7 +71,7 @@ export const NetworkDebugger: React.FC<NetworkDebuggerProps> = ({ visible = fals
             
             <View style={styles.infoBox}>
                 <Text style={styles.infoLabel}>API 地址:</Text>
-                <Text style={styles.infoValue}>{API_BASE_URL}</Text>
+                <Text style={styles.infoValue}>N/A (offline mode)</Text>
             </View>
 
             <TouchableOpacity 

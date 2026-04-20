@@ -8,11 +8,9 @@
  * 
  * 这些记忆会被注入到 Agent 的系统提示词中，帮助 AI 更好地理解用户意图
  * 
- * 支持本地存储和云端存储两种模式，默认使用本地存储
+ * 支持本地存储（AsyncStorage）
  */
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { dataStorageSettings } from './dataStorageSettings';
-import { API_BASE_URL } from '../api/config';
 
 // 存储键
 const STORAGE_KEY = '@ledger_user_preference_memory';
@@ -84,61 +82,20 @@ function generateId(): string {
 /**
  * 用户偏好记忆服务类
  * 
- * 支持本地存储和云端存储两种模式，根据 dataStorageSettings 自动选择
+ * 纯本地存储模式（AsyncStorage）
  */
 class UserPreferenceMemoryService {
   private data: PreferenceData = { version: 1, items: [] };
   private initialized = false;
-  private authToken: string | null = null;
 
   /**
-   * 设置认证 Token（用于云端 API 调用）
-   */
-  setAuthToken(token: string | null): void {
-    this.authToken = token;
-  }
-
-  /**
-   * 获取当前存储模式
-   */
-  private async getStorageMode(): Promise<'local' | 'cloud'> {
-    try {
-      const location = await dataStorageSettings.getFeatureLocation('userPreferences');
-      return location;
-    } catch {
-      return 'local'; // 默认本地
-    }
-  }
-
-  /**
-   * 获取认证头
-   */
-  private async getAuthHeaders(): Promise<Record<string, string>> {
-    // 优先使用设置的 token，否则从 AsyncStorage 获取
-    let token = this.authToken;
-    if (!token) {
-      token = await AsyncStorage.getItem('token');
-    }
-    return {
-      'Content-Type': 'application/json',
-      'Authorization': token ? `Bearer ${token}` : '',
-    };
-  }
-
-  /**
-   * 初始化 - 根据存储模式加载数据
+   * 初始化 - 加载本地数据
    */
   async initialize(): Promise<void> {
     if (this.initialized) return;
 
-    const mode = await this.getStorageMode();
-    console.log(`🔧 [UserPreferenceMemory] Storage mode: ${mode}`);
-
-    if (mode === 'cloud') {
-      await this.loadFromCloud();
-    } else {
-      await this.loadFromLocal();
-    }
+    console.log(`🔧 [UserPreferenceMemory] Storage mode: local`);
+    await this.loadFromLocal();
     
     this.initialized = true;
   }
@@ -169,79 +126,10 @@ class UserPreferenceMemoryService {
   }
 
   /**
-   * 从云端加载数据
-   */
-  private async loadFromCloud(): Promise<void> {
-    try {
-      const headers = await this.getAuthHeaders();
-      const response = await fetch(`${API_BASE_URL}/api/user/preferences`, {
-        method: 'GET',
-        headers,
-      });
-
-      const result = await response.json() as { code: number; data?: any[]; message?: string };
-      if (result.code === 200 && result.data) {
-        // 转换云端格式为本地格式
-        this.data = {
-          version: 1,
-          items: result.data.map((item: any) => this.cloudToLocal(item)),
-        };
-        console.log(`✅ [UserPreferenceMemory] Loaded ${this.data.items.length} preferences from cloud`);
-      } else {
-        console.warn('⚠️ [UserPreferenceMemory] Cloud returned no data, using empty list');
-        this.data = { version: 1, items: [] };
-      }
-    } catch (error) {
-      console.error('❌ [UserPreferenceMemory] Failed to load from cloud:', error);
-      // 云端加载失败，回退到本地
-      console.log('⚠️ [UserPreferenceMemory] Falling back to local storage');
-      await this.loadFromLocal();
-    }
-  }
-
-  /**
-   * 云端格式转本地格式
-   */
-  private cloudToLocal(cloudItem: any): PreferenceItem {
-    return {
-      id: String(cloudItem.id),
-      type: cloudItem.type?.toLowerCase() as PreferenceType || 'category_mapping',
-      keyword: cloudItem.keyword,
-      correction: cloudItem.correction,
-      note: cloudItem.note,
-      categoryId: cloudItem.categoryId,
-      createdAt: new Date(cloudItem.createTime).getTime(),
-      updatedAt: new Date(cloudItem.updateTime).getTime(),
-      usageCount: cloudItem.usageCount || 1,
-      enabled: cloudItem.enabled !== false,
-    };
-  }
-
-  /**
-   * 本地格式转云端格式
-   */
-  private localToCloud(item: PreferenceItem): any {
-    return {
-      type: item.type.toUpperCase(),
-      keyword: item.keyword,
-      correction: item.correction,
-      note: item.note,
-      categoryId: item.categoryId,
-    };
-  }
-
-  /**
-   * 保存数据（根据存储模式）
+   * 保存数据
    */
   private async save(): Promise<void> {
-    const mode = await this.getStorageMode();
-    
-    if (mode === 'cloud') {
-      // 云端模式下也保存本地副本作为缓存
-      await this.saveToLocal();
-    } else {
-      await this.saveToLocal();
-    }
+    await this.saveToLocal();
   }
 
   /**
@@ -258,38 +146,10 @@ class UserPreferenceMemoryService {
   }
 
   /**
-   * 保存到云端
-   */
-  private async saveToCloud(item: PreferenceItem): Promise<PreferenceItem | null> {
-    try {
-      const headers = await this.getAuthHeaders();
-      const response = await fetch(`${API_BASE_URL}/api/user/preferences`, {
-        method: 'POST',
-        headers,
-        body: JSON.stringify(this.localToCloud(item)),
-      });
-
-      const result = await response.json() as { code: number; data?: any; message?: string };
-      if (result.code === 200 && result.data) {
-        console.log('✅ [UserPreferenceMemory] Saved to cloud');
-        return this.cloudToLocal(result.data);
-      } else {
-        console.error('❌ [UserPreferenceMemory] Cloud save failed:', result.message);
-        return null;
-      }
-    } catch (error) {
-      console.error('❌ [UserPreferenceMemory] Failed to save to cloud:', error);
-      return null;
-    }
-  }
-
-  /**
    * 添加新的偏好记录
    */
   async addPreference(params: AddPreferenceParams): Promise<PreferenceItem> {
     await this.initialize();
-
-    const mode = await this.getStorageMode();
 
     // 检查是否已存在相同关键词的记录
     const existing = this.data.items.find(
@@ -303,18 +163,6 @@ class UserPreferenceMemoryService {
       existing.categoryId = params.categoryId;
       existing.updatedAt = Date.now();
       existing.usageCount += 1;
-      
-      if (mode === 'cloud') {
-        // 云端模式：调用 API 更新
-        const cloudResult = await this.saveToCloud(existing);
-        if (cloudResult) {
-          // 更新本地 ID 为云端 ID
-          const idx = this.data.items.findIndex(i => i.id === existing.id);
-          if (idx !== -1) {
-            this.data.items[idx] = cloudResult;
-          }
-        }
-      }
       
       await this.save();
       console.log(`✅ [UserPreferenceMemory] Updated: "${params.keyword}" -> "${params.correction}"`);
@@ -334,19 +182,6 @@ class UserPreferenceMemoryService {
       usageCount: 1,
       enabled: true,
     };
-
-    if (mode === 'cloud') {
-      // 云端模式：先保存到云端获取真实 ID
-      const cloudResult = await this.saveToCloud(newItem);
-      if (cloudResult) {
-        this.data.items.push(cloudResult);
-        await this.save();
-        console.log(`✅ [UserPreferenceMemory] Added to cloud: "${params.keyword}" -> "${params.correction}"`);
-        return cloudResult;
-      }
-      // 云端保存失败，回退到本地
-      console.warn('⚠️ [UserPreferenceMemory] Cloud save failed, saving locally');
-    }
 
     this.data.items.push(newItem);
     await this.save();
@@ -451,25 +286,6 @@ class UserPreferenceMemoryService {
     const index = this.data.items.findIndex(i => i.id === id);
     if (index === -1) return false;
 
-    const mode = await this.getStorageMode();
-    
-    if (mode === 'cloud') {
-      // 云端模式：调用 API 删除
-      try {
-        const headers = await this.getAuthHeaders();
-        const response = await fetch(`${API_BASE_URL}/api/user/preferences/${id}`, {
-          method: 'DELETE',
-          headers,
-        });
-        const result = await response.json() as { code: number };
-        if (result.code !== 200) {
-          console.warn('⚠️ [UserPreferenceMemory] Cloud delete failed, removing locally');
-        }
-      } catch (error) {
-        console.error('❌ [UserPreferenceMemory] Cloud delete error:', error);
-      }
-    }
-
     this.data.items.splice(index, 1);
     await this.save();
     return true;
@@ -485,20 +301,6 @@ class UserPreferenceMemoryService {
       item.enabled = enabled;
       item.updatedAt = Date.now();
       
-      const mode = await this.getStorageMode();
-      if (mode === 'cloud') {
-        // 云端模式：调用 API 更新
-        try {
-          const headers = await this.getAuthHeaders();
-          await fetch(`${API_BASE_URL}/api/user/preferences/${id}/toggle?enabled=${enabled}`, {
-            method: 'PUT',
-            headers,
-          });
-        } catch (error) {
-          console.error('❌ [UserPreferenceMemory] Cloud toggle error:', error);
-        }
-      }
-      
       await this.save();
     }
   }
@@ -512,20 +314,6 @@ class UserPreferenceMemoryService {
     if (item) {
       item.usageCount += 1;
       item.updatedAt = Date.now();
-      
-      const mode = await this.getStorageMode();
-      if (mode === 'cloud') {
-        // 云端模式：调用 API 更新
-        try {
-          const headers = await this.getAuthHeaders();
-          await fetch(`${API_BASE_URL}/api/user/preferences/${id}/usage`, {
-            method: 'POST',
-            headers,
-          });
-        } catch (error) {
-          console.error('❌ [UserPreferenceMemory] Cloud usage increment error:', error);
-        }
-      }
       
       await this.save();
     }
@@ -608,100 +396,32 @@ class UserPreferenceMemoryService {
    * 清空所有偏好
    */
   async clearAll(): Promise<void> {
-    const mode = await this.getStorageMode();
-    
-    if (mode === 'cloud') {
-      // 云端模式：调用 API 删除所有
-      try {
-        const headers = await this.getAuthHeaders();
-        await fetch(`${API_BASE_URL}/api/user/preferences/all`, {
-          method: 'DELETE',
-          headers,
-        });
-      } catch (error) {
-        console.error('❌ [UserPreferenceMemory] Cloud clear all error:', error);
-      }
-    }
-    
     this.data = { version: 1, items: [] };
     await this.save();
     console.log('✅ [UserPreferenceMemory] Cleared all preferences');
   }
 
   /**
-   * 同步本地数据到云端
+   * 同步本地数据到云端（离线模式不可用）
    */
   async syncToCloud(): Promise<boolean> {
-    await this.initialize();
-    
-    if (this.data.items.length === 0) {
-      console.log('ℹ️ [UserPreferenceMemory] No data to sync');
-      return true;
-    }
-
-    try {
-      const headers = await this.getAuthHeaders();
-      const syncData = {
-        preferences: this.data.items.map(item => this.localToCloud(item)),
-      };
-      
-      const response = await fetch(`${API_BASE_URL}/api/user/preferences/sync`, {
-        method: 'POST',
-        headers,
-        body: JSON.stringify(syncData),
-      });
-
-      const result = await response.json() as { code: number; data?: any[] };
-      if (result.code === 200 && result.data) {
-        // 更新本地数据为云端返回的数据（包含真实 ID）
-        this.data = {
-          version: 1,
-          items: result.data.map((item: any) => this.cloudToLocal(item)),
-        };
-        await this.saveToLocal();
-        console.log(`✅ [UserPreferenceMemory] Synced ${result.data.length} preferences to cloud`);
-        return true;
-      }
-      return false;
-    } catch (error) {
-      console.error('❌ [UserPreferenceMemory] Sync to cloud failed:', error);
-      return false;
-    }
+    console.log('⚠️ [UserPreferenceMemory] syncToCloud not available in offline mode');
+    return false;
   }
 
   /**
-   * 从云端同步数据到本地
+   * 从云端同步数据到本地（离线模式不可用）
    */
   async syncFromCloud(): Promise<boolean> {
-    try {
-      const headers = await this.getAuthHeaders();
-      const response = await fetch(`${API_BASE_URL}/api/user/preferences`, {
-        method: 'GET',
-        headers,
-      });
-
-      const result = await response.json() as { code: number; data?: any[] };
-      if (result.code === 200 && result.data) {
-        this.data = {
-          version: 1,
-          items: result.data.map((item: any) => this.cloudToLocal(item)),
-        };
-        await this.saveToLocal();
-        console.log(`✅ [UserPreferenceMemory] Synced ${result.data.length} preferences from cloud`);
-        return true;
-      }
-      return false;
-    } catch (error) {
-      console.error('❌ [UserPreferenceMemory] Sync from cloud failed:', error);
-      return false;
-    }
+    console.log('⚠️ [UserPreferenceMemory] syncFromCloud not available in offline mode');
+    return false;
   }
 
   /**
    * 获取当前存储模式
    */
-  async getCurrentStorageMode(): Promise<'local' | 'cloud'> {
-    return this.getStorageMode();
+  async getCurrentStorageMode(): Promise<'local'> {
+    return 'local';
   }
 
   /**

@@ -25,7 +25,7 @@ import { useCategories } from '../context/CategoryContext';
 import { usePaymentMethod } from '../context/PaymentMethodContext';
 import { useLedger } from '../context/LedgerContext';
 import { toast, showConfirm } from '../utils/toast';
-import { templateAPI } from '../api/services';
+import { templateRepository } from '../database/repositories';
 import { Icon, AppIcons } from '../components/common';
 import { CategoryIcon } from '../components/common/CategoryIcon';
 import type { TransactionTemplate } from '../types/template';
@@ -135,10 +135,10 @@ export const TemplateManagementScreen: React.FC = () => {
       };
 
       if (editingTemplate) {
-        await templateAPI.update(editingTemplate.id, data);
+        templateRepository.update(editingTemplate.id, data);
         toast.success('更新成功');
       } else {
-        await templateAPI.create(data);
+        templateRepository.create(data);
         toast.success('添加成功');
       }
 
@@ -162,7 +162,7 @@ export const TemplateManagementScreen: React.FC = () => {
       async () => {
         try {
           setIsLoading(true);
-          await templateAPI.delete(template.id);
+          templateRepository.delete(template.id);
           toast.success('删除成功');
           await refreshTemplates();
           await refreshQuickPanelTemplates();
@@ -180,7 +180,7 @@ export const TemplateManagementScreen: React.FC = () => {
   const handleToggleQuickPanel = async (template: TransactionTemplate) => {
     try {
       setIsLoading(true);
-      await templateAPI.update(template.id, {
+      templateRepository.update(template.id, {
         name: template.name,
         amount: template.amount,
         type: template.type === 'EXPENSE' ? 2 : 1,

@@ -112,11 +112,11 @@ export const AgentProvider: React.FC<{ children: ReactNode }> = ({ children }) =
   // 构建运行时上下文
   const getRuntimeContext = useCallback((): AgentRuntimeContext => {
     return {
-      user: user ? {
-        id: Number(user.id || user.userId || user._id || 0),
-        username: user.username || 'unknown',
+      user: {
+        id: Number(user.userId || user._id || 1),
+        username: user.username || 'local',
         nickname: user.nickname,
-      } : null,
+      },
       currentLedger: currentLedger ? {
         id: currentLedger.id,
         name: currentLedger.name,
@@ -182,8 +182,6 @@ export const AgentProvider: React.FC<{ children: ReactNode }> = ({ children }) =
   
   useEffect(() => {
     const initAgent = async () => {
-      if (!user) return;
-
       try {
         // 1. 获取配置
         const [executorConfig, intentConfig, reflectorConfigResult, agentConfig] = await Promise.all([
@@ -251,7 +249,7 @@ export const AgentProvider: React.FC<{ children: ReactNode }> = ({ children }) =
     return () => {
       // Cleanup if needed
     };
-  }, [user, modelConfigVersion, getRuntimeContext]); // 依赖项变化时重新初始化
+  }, [modelConfigVersion, getRuntimeContext]); // 依赖项变化时重新初始化
 
   // ============ 核心功能实现 ============
 
@@ -761,7 +759,7 @@ export const AgentProvider: React.FC<{ children: ReactNode }> = ({ children }) =
       
       console.log('🎬 [AgentContext] ========== 对话轮次结束 ==========\n');
     }
-  }, [user]);
+  }, []);
 
   // 切换对话
   const switchToConversation = useCallback(async (id: string) => {

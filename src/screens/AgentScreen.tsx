@@ -42,8 +42,8 @@ import { updateAgentContext } from '../agent/tools/contextTools';
 import { Icon } from '../components/common';
 import { Colors, Spacing, FontSizes, FontWeights, BorderRadius, Shadows } from '../constants/theme';
 import { Conversation, MessageAction, AgentMessage, PendingAttachment, Attachment, AgentRuntimeContext } from '../types/agent';
-import { categoryAPI, CategoryResponse } from '../api/services/categoryAPI';
-import { paymentMethodAPI } from '../api/services/paymentMethodAPI';
+import { categoryRepository, paymentMethodRepository } from '../database/repositories';
+import { Category } from '../types/transaction';
 import { PaymentMethod } from '../types/paymentMethod';
 import { AI_PROVIDERS, apiKeyStorage } from '../services/apiKeyStorage';
 import { userPreferenceMemory } from '../services/userPreferenceMemory';
@@ -51,15 +51,9 @@ import { completionService } from '../services/completionService';
 import { agentConfigStorage, AgentConfig } from '../services/agentConfigStorage';
 import { audioPlayerService } from '../services/audioRecorderService';
 
-// WebSocket 配置
-const DEV_WS_URL = 'ws://localhost:8080/ws';
-const PROD_WS_URL = 'ws://114.55.0.14:8080/ws';
-
-export const WS_URL = __DEV__ ? DEV_WS_URL : PROD_WS_URL;
-
 export const AgentScreen: React.FC = () => {
   const navigation = useNavigation<any>();
-  const { token, user } = useAuth();
+  const { user } = useAuth();
   const { currentLedger, defaultLedgerId, ledgers } = useLedger();
   const insets = useSafeAreaInsets();
 
@@ -96,7 +90,7 @@ export const AgentScreen: React.FC = () => {
   const [completionEnabled, setCompletionEnabled] = useState(true);
 
   // 分类和支付方式状态
-  const [categories, setCategories] = useState<CategoryResponse[]>([]);
+  const [categories, setCategories] = useState<Category[]>([]);
   const [paymentMethods, setPaymentMethods] = useState<PaymentMethod[]>([]);
   const [isLoadingContext, setIsLoadingContext] = useState(true);
   const [userPreferenceContext, setUserPreferenceContext] = useState<string>('');
@@ -118,11 +112,11 @@ export const AgentScreen: React.FC = () => {
       try {
         // 并行获取分类、支付方式、用户偏好和 Agent 配置
         const [categoriesData, paymentMethodsData, prefContext, savedAgentConfig] = await Promise.all([
-          categoryAPI.getAll().catch(err => {
+          Promise.resolve(categoryRepository.getAll()).catch(err => {
             console.warn('⚠️ [AgentScreen] Failed to fetch categories:', err);
             return [];
           }),
-          paymentMethodAPI.getAll().catch(err => {
+          Promise.resolve(paymentMethodRepository.getAll()).catch(err => {
             console.warn('⚠️ [AgentScreen] Failed to fetch payment methods:', err);
             return [];
           }),
@@ -257,9 +251,7 @@ export const AgentScreen: React.FC = () => {
     currentModelName,
     refreshModelInfo,
   } = useStatefulAgentChat({
-    wsUrl: WS_URL,
     userId: user?._id,
-    token,
     enableToolCalls: true,
     enableStreaming: true,
     conversationId: currentConversationId || undefined,
@@ -303,9 +295,8 @@ export const AgentScreen: React.FC = () => {
         name: l.name,
         description: l.description,
       })),
-      token,
     });
-  }, [user, currentLedger, defaultLedgerId, ledgers, token]);
+  }, [user, currentLedger, defaultLedgerId, ledgers]);
 
   // 屏幕获得焦点时刷新模型信息和对话列表（从设置页面返回时）
   useFocusEffect(

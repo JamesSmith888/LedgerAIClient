@@ -26,8 +26,7 @@ import { useAuth } from '../context/AuthContext';
 import { LedgerSelector } from '../components/ledger/LedgerSelector';
 import { LedgerMembers } from '../components/ledger/LedgerMembers';
 import { CategoryIcon } from '../components/common/CategoryIcon';
-import { reportAPI } from '../api/services/reportAPI';
-import { transactionAPI } from '../api/services/transactionAPI';
+import { transactionRepository, reportRepository } from '../database/repositories';
 import type { CategoryStatistics, TrendStatistics, TimeGranularity, TrendDataPoint, StatisticsItem } from '../types/report';
 import type { Transaction } from '../types/transaction';
 import { Ledger, LedgerType } from '../types/ledger';
@@ -126,55 +125,51 @@ export const ReportScreen: React.FC = () => {
 
     // 加载选中点的Top交易
     useEffect(() => {
-        const fetchTopTransactions = async () => {
-            if (!selectedPoint) {
+        if (!selectedPoint) {
+            setTopTransactions([]);
+            return;
+        }
+
+        try {
+            setLoadingTransactions(true);
+            
+            let startTime = '';
+            let endTime = '';
+            
+            const dateStr = selectedPoint.date;
+            // 简单的日期格式判断
+            if (/^\d{4}-\d{2}-\d{2}$/.test(dateStr)) {
+                // 按天
+                startTime = `${dateStr}T00:00:00`;
+                endTime = `${dateStr}T23:59:59`;
+            } else if (/^\d{4}-\d{2}$/.test(dateStr)) {
+                // 按月
+                const [year, month] = dateStr.split('-').map(Number);
+                const start = new Date(year, month - 1, 1);
+                const end = new Date(year, month, 0, 23, 59, 59);
+                startTime = start.toISOString();
+                endTime = end.toISOString();
+            } else {
+                // 其他格式暂不处理
                 setTopTransactions([]);
+                setLoadingTransactions(false);
                 return;
             }
 
-            try {
-                setLoadingTransactions(true);
-                
-                let startTime = '';
-                let endTime = '';
-                
-                const dateStr = selectedPoint.date;
-                // 简单的日期格式判断
-                if (/^\d{4}-\d{2}-\d{2}$/.test(dateStr)) {
-                    // 按天
-                    startTime = `${dateStr}T00:00:00`;
-                    endTime = `${dateStr}T23:59:59`;
-                } else if (/^\d{4}-\d{2}$/.test(dateStr)) {
-                    // 按月
-                    const [year, month] = dateStr.split('-').map(Number);
-                    const start = new Date(year, month - 1, 1);
-                    const end = new Date(year, month, 0, 23, 59, 59);
-                    startTime = start.toISOString();
-                    endTime = end.toISOString();
-                } else {
-                    // 其他格式暂不处理
-                    setTopTransactions([]);
-                    setLoadingTransactions(false);
-                    return;
-                }
-
-                const transactions = await transactionAPI.getTop({
-                    ledgerId: filterLedger?.id,
-                    startTime,
-                    endTime,
-                    size: 3,
-                    type: 2 // 默认只看支出
-                });
-                
-                setTopTransactions(transactions);
-            } catch (e) {
-                console.error(e);
-            } finally {
-                setLoadingTransactions(false);
-            }
-        };
-
-        fetchTopTransactions();
+            const transactions = transactionRepository.getTop({
+                ledgerId: filterLedger?.id,
+                startTime,
+                endTime,
+                size: 3,
+                type: 2 // 默认只看支出
+            });
+            
+            setTopTransactions(transactions);
+        } catch (e) {
+            console.error(e);
+        } finally {
+            setLoadingTransactions(false);
+        }
     }, [selectedPoint, filterLedger]);
 
 
@@ -191,30 +186,26 @@ export const ReportScreen: React.FC = () => {
     useEffect(() => {
         if (!selectedCategoryItem) return;
 
-        const loadCategoryTransactions = async () => {
-            setLoadingCategoryTransactions(true);
-            try {
-                // 使用 query 接口查询该分类下的交易
-                const response = await transactionAPI.query({
-                    ledgerId: filterLedger?.id || null,
-                    categoryId: Number(selectedCategoryItem.key),
-                    startTime: timeRange.startTime.toISOString(),
-                    endTime: timeRange.endTime.toISOString(),
-                    page: 0,
-                    size: 500, // 显示前500条，确保显示大部分数据
-                    sortBy: 'transactionDateTime',
-                    sortDirection: 'DESC'
-                });
-                setCategoryTransactions(response.content);
-            } catch (error) {
-                console.error('加载分类交易失败:', error);
-                toast.error('加载详情失败');
-            } finally {
-                setLoadingCategoryTransactions(false);
-            }
-        };
-
-        loadCategoryTransactions();
+        setLoadingCategoryTransactions(true);
+        try {
+            // 使用 query 接口查询该分类下的交易
+            const response = transactionRepository.query({
+                ledgerId: filterLedger?.id || null,
+                categoryId: Number(selectedCategoryItem.key),
+                startTime: timeRange.startTime.toISOString(),
+                endTime: timeRange.endTime.toISOString(),
+                page: 0,
+                size: 500, // 显示前500条，确保显示大部分数据
+                sortBy: 'transactionDateTime',
+                sortDirection: 'DESC'
+            });
+            setCategoryTransactions(response.content);
+        } catch (error) {
+            console.error('加载分类交易失败:', error);
+            toast.error('加载详情失败');
+        } finally {
+            setLoadingCategoryTransactions(false);
+        }
     }, [selectedCategoryItem, timeRange, filterLedger]);
 
     const handleCategoryPress = (item: StatisticsItem) => {
@@ -228,7 +219,7 @@ export const ReportScreen: React.FC = () => {
         }, [activeTab, timeRange, filterLedger, timeGranularity, dimensionType])
     );
 
-    const loadData = async () => {
+    const loadData = () => {
         try {
             setIsLoading(true);
             setError(null);
@@ -244,7 +235,7 @@ export const ReportScreen: React.FC = () => {
                     dimension: 'category' as const,
                     type: 2 as 2, // 只统计支出
                 };
-                const data = await reportAPI.getStatisticsByCategory(params);
+                const data = reportRepository.getStatisticsByCategory(params);
                 setCategoryData(data);
             } else if (activeTab === 'trend') {
                 // 趋势分析：查询收入+支出，不传type参数
@@ -266,10 +257,8 @@ export const ReportScreen: React.FC = () => {
                     type: 2 as 2, // 只统计支出
                 };
 
-                const [trendRes, categoryRes] = await Promise.all([
-                    reportAPI.getTrendStatistics(trendParams),
-                    reportAPI.getStatisticsByCategory(categoryParams)
-                ]);
+                const trendRes = reportRepository.getTrendStatistics(trendParams);
+                const categoryRes = reportRepository.getStatisticsByCategory(categoryParams);
                 
                 setTrendData(trendRes);
                 setCategoryData(categoryRes);
@@ -283,7 +272,7 @@ export const ReportScreen: React.FC = () => {
                     dimension: dimensionType,
                     type: 2 as 2, // 只统计支出
                 };
-                const data = await reportAPI.getStatisticsByCategory(params);
+                const data = reportRepository.getStatisticsByCategory(params);
                 setDimensionData(data);
             }
         } catch (err: any) {
@@ -296,9 +285,9 @@ export const ReportScreen: React.FC = () => {
     };
 
     // 下拉刷新
-    const onRefresh = async () => {
+    const onRefresh = () => {
         setIsRefreshing(true);
-        await loadData();
+        loadData();
         setIsRefreshing(false);
     };
 

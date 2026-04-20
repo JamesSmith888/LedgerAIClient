@@ -18,8 +18,8 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRoute, useNavigation } from '@react-navigation/native';
 import Icon from 'react-native-vector-icons/Ionicons';
 import { toast } from '../utils/toast';
-import { budgetAPI } from '../api/services/budgetAPI';
-import { categoryAPI, CategoryResponse } from '../api/services/categoryAPI';
+import { budgetRepository, categoryRepository } from '../database/repositories';
+import type { Category } from '../types/transaction';
 import { BudgetOverview } from '../types/budget';
 import {
   Colors,
@@ -44,7 +44,7 @@ export const BudgetSettingScreen: React.FC = () => {
 
   const [totalBudget, setTotalBudget] = useState('');
   const [categoryBudgets, setCategoryBudgets] = useState<CategoryBudgetItem[]>([]);
-  const [categories, setCategories] = useState<CategoryResponse[]>([]);
+  const [categories, setCategories] = useState<Category[]>([]);
   const [currentBudget, setCurrentBudget] = useState<BudgetOverview | null>(null);
   const [isLoading, setIsLoading] = useState(true);
   const [isSaving, setIsSaving] = useState(false);
@@ -54,15 +54,18 @@ export const BudgetSettingScreen: React.FC = () => {
     loadData();
   }, [ledgerId]);
 
-  const loadData = async () => {
+  const loadData = () => {
     if (!ledgerId) return;
 
     try {
       setIsLoading(true);
-      const [budgetData, categoryData] = await Promise.all([
-        budgetAPI.getBudgetOverview(ledgerId).catch(() => null),
-        categoryAPI.getAll(),
-      ]);
+      let budgetData: BudgetOverview | null = null;
+      try {
+        budgetData = budgetRepository.getBudgetOverview(ledgerId);
+      } catch {
+        // ignore
+      }
+      const categoryData = categoryRepository.getAll();
 
       if (budgetData) {
         setCurrentBudget(budgetData);
@@ -86,7 +89,7 @@ export const BudgetSettingScreen: React.FC = () => {
     }
   };
 
-  const handleAddCategory = (category: CategoryResponse) => {
+  const handleAddCategory = (category: Category) => {
     // 检查是否已添加
     if (categoryBudgets.some(cb => cb.categoryId === category.id)) {
       toast.info('该分类已添加');
@@ -116,7 +119,7 @@ export const BudgetSettingScreen: React.FC = () => {
     );
   };
 
-  const handleSave = async () => {
+  const handleSave = () => {
     if (!ledgerId) return;
 
     // 验证总预算
@@ -137,7 +140,7 @@ export const BudgetSettingScreen: React.FC = () => {
 
     try {
       setIsSaving(true);
-      await budgetAPI.setBudget({
+      budgetRepository.setBudget({
         ledgerId,
         totalAmount,
         categoryBudgets: categoryBudgets.map(cb => ({

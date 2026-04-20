@@ -151,7 +151,7 @@ export const TransactionMoveSheet: React.FC<TransactionMoveSheetProps> = ({
                                 {transaction.description || category?.name || '未命名交易'}
                             </Text>
                             <Text style={styles.transactionMeta} numberOfLines={1}>
-                                {formatDateTime(transaction.date)}
+                                {formatDateTime(transaction.transactionDateTime)}
                                 {sourceLedger ? ` · 来自「${sourceLedger.name}」` : ''}
                             </Text>
                         </View>

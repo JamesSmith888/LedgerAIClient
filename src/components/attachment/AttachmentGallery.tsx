@@ -18,7 +18,6 @@ import {
 import { Icon } from '../common';
 import { Colors, Spacing, FontSizes, BorderRadius, Shadows } from '../../constants/theme';
 import { UnifiedAttachment, LocalAttachment } from '../../types/attachment';
-import { attachmentAPI } from '../../api/services';
 import { localAttachmentService } from '../../services/localAttachmentService';
 
 const { width: SCREEN_WIDTH, height: SCREEN_HEIGHT } = Dimensions.get('window');
@@ -67,17 +66,6 @@ export const AttachmentGallery: React.FC<AttachmentGalleryProps> = ({
             try {
               setIsDeleting(true);
               
-              // 根据附件类型调用不同的删除方法
-              const attachment = attachments.find(a => a.id === attachmentId);
-              if (attachment?.storageType === 'local') {
-                await localAttachmentService.deleteAttachment(
-                  attachment.transactionId,
-                  attachmentId as string
-                );
-              } else {
-                await attachmentAPI.delete(attachmentId as number);
-              }
-              
               onDelete?.(attachmentId);
               setSelectedIndex(null);
             } catch (error) {
@@ -97,7 +85,8 @@ export const AttachmentGallery: React.FC<AttachmentGalleryProps> = ({
     if (attachment.storageType === 'local') {
       return localAttachmentService.getFileUri((attachment as LocalAttachment).localPath);
     }
-    return attachmentAPI.getThumbnailUrl(attachment.id as number);
+    // Offline mode: no server thumbnails available
+    return '';
   };
 
   // 获取完整图片URI
@@ -105,7 +94,8 @@ export const AttachmentGallery: React.FC<AttachmentGalleryProps> = ({
     if (attachment.storageType === 'local') {
       return localAttachmentService.getFileUri((attachment as LocalAttachment).localPath);
     }
-    return attachmentAPI.getDownloadUrl(attachment.id as number);
+    // Offline mode: no server downloads available
+    return '';
   };
 
   const formatFileSize = (bytes: number): string => {

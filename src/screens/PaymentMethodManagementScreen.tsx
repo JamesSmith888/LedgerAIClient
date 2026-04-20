@@ -23,7 +23,7 @@ import { useNavigation } from '@react-navigation/native';
 import { Colors, Spacing, FontSizes, BorderRadius, Shadows, FontWeights } from '../constants/theme';
 import { usePaymentMethod } from '../context/PaymentMethodContext';
 import { toast, showConfirm } from '../utils/toast';
-import { paymentMethodAPI } from '../api/services';
+import { paymentMethodRepository } from '../database/repositories';
 import { Icon } from '../components/common';
 import { PaymentIcon, PAYMENT_METHOD_CONFIGS } from '../components/payment/PaymentIcon';
 import type { PaymentMethod, PaymentMethodType } from '../types/paymentMethod';
@@ -70,7 +70,7 @@ export const PaymentMethodManagementScreen: React.FC = () => {
       setIsLoading(true);
       if (editingMethod) {
         // 更新
-        await paymentMethodAPI.update(editingMethod.id, {
+        paymentMethodRepository.update(editingMethod.id, {
           name: editName.trim(),
           icon: editIconName,
           type: editType,
@@ -78,7 +78,7 @@ export const PaymentMethodManagementScreen: React.FC = () => {
         toast.success('更新成功');
       } else {
         // 新增
-        await paymentMethodAPI.create({
+        paymentMethodRepository.create({
           name: editName.trim(),
           icon: editIconName,
           type: editType,
@@ -108,7 +108,7 @@ export const PaymentMethodManagementScreen: React.FC = () => {
       async () => {
         try {
           setIsLoading(true);
-          await paymentMethodAPI.delete(method.id);
+          paymentMethodRepository.delete(method.id);
           toast.success('删除成功');
           await refreshPaymentMethods();
         } catch (error) {
@@ -141,7 +141,7 @@ export const PaymentMethodManagementScreen: React.FC = () => {
   const handleInitDefaults = async () => {
     try {
       setIsLoading(true);
-      await paymentMethodAPI.initDefaults();
+      paymentMethodRepository.initDefaults();
       toast.success('初始化成功');
       await refreshPaymentMethods();
     } catch (error: any) {

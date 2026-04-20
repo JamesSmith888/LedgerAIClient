@@ -233,9 +233,7 @@ export interface AgentRuntimeContext {
  * Chat 配置
  */
 export interface AgentChatConfig {
-  wsUrl: string;
   userId?: string | number;
-  token?: string | null;
   enableToolCalls?: boolean;
   enableStreaming?: boolean;
   /** 

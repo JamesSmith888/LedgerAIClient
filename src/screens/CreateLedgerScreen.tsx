@@ -25,7 +25,7 @@ import {
   Spacing,
 } from '../constants/theme';
 import { useLedger } from '../context/LedgerContext';
-import { ledgerAPI } from '../api/services';
+import { ledgerRepository } from '../database/repositories';
 
 type LedgerTypeParam = 'personal' | 'shared';
 
@@ -69,26 +69,16 @@ export const CreateLedgerScreen: React.FC = () => {
       const data = {
         name: name.trim(),
         description: description.trim() || undefined,
-        maxMembers: isShared ? parseInt(maxMembers) : undefined,
-        isPublic: isShared ? isPublic : undefined,
       };
 
-      if (isShared) {
-        await ledgerAPI.createShared(data);
-      } else {
-        await ledgerAPI.create(data);
-      }
+      ledgerRepository.create(data);
 
       await refreshLedgers();
       toast.success('账本创建成功');
       setTimeout(() => navigation.goBack(), 500);
     } catch (error: any) {
       console.error('创建账本失败:', error);
-      let errorMessage = '创建失败，请稍后重试';
-      if (error.response?.data?.message) {
-        errorMessage = error.response.data.message;
-      }
-      toast.error(errorMessage, '创建失败');
+      toast.error('创建失败，请稍后重试');
     } finally {
       setIsLoading(false);
     }

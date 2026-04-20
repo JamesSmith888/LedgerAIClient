@@ -18,7 +18,7 @@ import { Colors, Spacing, FontSizes, BorderRadius, Shadows, FontWeights } from '
 import { Icon, AppIcons } from '../components/common';
 import { CategoryIcon } from '../components/common/CategoryIcon';
 import type { TransactionTemplate } from '../types/template';
-import { templateAPI } from '../api/services';
+import { templateRepository } from '../database/repositories';
 import { toast } from '../utils/toast';
 import { useCategories } from '../context/CategoryContext';
 
@@ -56,7 +56,7 @@ export const QuickTransactionPanel: React.FC<QuickTransactionPanelProps> = ({
       setIsCreating(true);
       const finalAmount = amount || (parseFloat(quickAmount) || template.amount);
       
-      await templateAPI.quickCreateTransaction(template.id, {
+      templateRepository.quickCreateTransaction(template.id, {
         amount: finalAmount,
       });
       

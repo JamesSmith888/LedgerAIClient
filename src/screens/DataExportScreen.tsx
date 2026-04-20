@@ -19,9 +19,12 @@ import { useNavigation } from '@react-navigation/native';
 import { Colors, Spacing, FontSizes, BorderRadius, Shadows, FontWeights } from '../constants/theme';
 import { Icon, AppIcons } from '../components/common';
 import { toast } from '../utils/toast';
-import { exportAPI, ExportFormat, ExportDataType, ExportOptions } from '../api/services/exportAPI';
+import { transactionRepository, categoryRepository, paymentMethodRepository, ledgerRepository } from '../database/repositories';
 import { useLedger } from '../context/LedgerContext';
 import RNFS from 'react-native-fs';
+
+type ExportFormat = 'JSON' | 'CSV';
+type ExportDataType = 'ALL' | 'TRANSACTIONS' | 'CATEGORIES' | 'PAYMENT_METHODS' | 'LEDGERS';
 
 // 导出格式选项
 const FORMAT_OPTIONS: { value: ExportFormat; label: string; description: string; icon: string }[] = [
@@ -36,12 +39,6 @@ const FORMAT_OPTIONS: { value: ExportFormat; label: string; description: string;
         label: 'CSV',
         description: '通用表格格式，可用Excel打开',
         icon: AppIcons.gridOutline,
-    },
-    {
-        value: 'EXCEL',
-        label: 'Excel',
-        description: 'Microsoft Excel格式，支持多工作表',
-        icon: AppIcons.documentOutline,
     },
 ];
 
@@ -66,51 +63,62 @@ export const DataExportScreen: React.FC = () => {
     const [isExporting, setIsExporting] = useState(false);
     const [exportProgress, setExportProgress] = useState<string>('');
 
-    // 处理导出
+    // 处理导出（本地数据）
     const handleExport = async () => {
         try {
             setIsExporting(true);
             setExportProgress('正在准备导出...');
 
-            const options: ExportOptions = {
-                format: selectedFormat,
-                dataType: selectedDataType,
-                ledgerId: selectedLedgerId,
-            };
+            // 本地查询数据
+            let exportData: any = {};
 
             setExportProgress('正在获取数据...');
-            const result = await exportAPI.exportData(options);
 
-            if (!result.success) {
-                throw new Error(result.message || '导出失败');
+            if (selectedDataType === 'ALL' || selectedDataType === 'LEDGERS') {
+                exportData.ledgers = ledgerRepository.getAll();
+            }
+            if (selectedDataType === 'ALL' || selectedDataType === 'TRANSACTIONS') {
+                const result = transactionRepository.query({
+                    ledgerId: selectedLedgerId ?? undefined,
+                    page: 1,
+                    size: 999999,
+                });
+                exportData.transactions = result.content;
+            }
+            if (selectedDataType === 'ALL' || selectedDataType === 'CATEGORIES') {
+                exportData.categories = categoryRepository.getAll();
+            }
+            if (selectedDataType === 'ALL' || selectedDataType === 'PAYMENT_METHODS') {
+                exportData.paymentMethods = paymentMethodRepository.getAll();
             }
 
-            setExportProgress('正在保存文件...');
+            setExportProgress('正在生成文件...');
 
-            // 获取文件扩展名
-            const extension = selectedFormat === 'JSON' ? 'json' : selectedFormat === 'CSV' ? 'csv' : 'xlsx';
+            const extension = selectedFormat === 'JSON' ? 'json' : 'csv';
             const timestamp = new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19);
             const fileName = `ledger_export_${timestamp}.${extension}`;
 
-            // 保存文件到本地
             const downloadPath = Platform.OS === 'ios'
                 ? `${RNFS.DocumentDirectoryPath}/${fileName}`
                 : `${RNFS.DownloadDirectoryPath}/${fileName}`;
 
-            if (selectedFormat === 'EXCEL' && result.base64Data) {
-                // Excel文件需要写入base64数据
-                await RNFS.writeFile(downloadPath, result.base64Data, 'base64');
-            } else if (result.data) {
-                // JSON/CSV写入文本数据
-                const content = selectedFormat === 'JSON'
-                    ? JSON.stringify(result.data, null, 2)
-                    : result.data;
-                await RNFS.writeFile(downloadPath, content, 'utf8');
+            let content: string;
+            if (selectedFormat === 'CSV' && exportData.transactions) {
+                // 生成 CSV
+                const txns = exportData.transactions;
+                const header = '日期,类型,金额,分类,备注';
+                const rows = (txns as any[]).map((t: any) =>
+                    `${t.date || t.transactionDate},${t.type},${t.amount},${t.categoryName || ''},${(t.note || t.description || '').replace(/,/g, '，')}`
+                );
+                content = [header, ...rows].join('\n');
+            } else {
+                content = JSON.stringify(exportData, null, 2);
             }
+
+            await RNFS.writeFile(downloadPath, content, 'utf8');
 
             setExportProgress('导出完成！');
 
-            // 显示成功提示和分享选项
             Alert.alert(
                 '导出成功',
                 `文件已保存到：${downloadPath}`,
